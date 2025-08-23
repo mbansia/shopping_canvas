@@ -87,7 +87,8 @@ async function searchShoppingDeals(product: string, locationName: string, gl: st
     const proxyUrl = `/api/shopping-search?product=${encodeURIComponent(product)}&locationName=${encodeURIComponent(locationName)}&gl=${gl}`;
     
     try {
-        console.log(`Fetching via proxy for: "${product}" in "${locationName}" (gl=${gl})`);
+        console.log(`[geminiService] Fetching via proxy for: "${product}" in "${locationName}" (gl=${gl})`);
+        console.log(`[geminiService] Full proxy URL: ${proxyUrl}`);
         const response = await fetch(proxyUrl, { signal });
 
         if (!response.ok) {
@@ -125,21 +126,17 @@ async function searchShoppingDeals(product: string, locationName: string, gl: st
             if (error.name === 'AbortError') {
                 throw error;
             }
-            // For other fetch errors (e.g. network error, dev server not running),
-            // we re-throw with a more user-friendly message.
-            console.error(`Error fetching from backend proxy: ${error.message}`);
-            // Check if the message is one we set for 404s
-            if (error.message.includes("The shopping search service is not available")) {
-                 throw error;
-            }
-            // Throw the improved error message from the proxy or a connection error.
-            if(error.message.includes("Shopping service request failed") || error.message.includes("took too long to respond")) {
+            // If it's an error we've already crafted and thrown from the `!response.ok` block, just re-throw it.
+            if (error.message.includes("service is not available") || error.message.includes("Shopping service request failed")) {
                 throw error;
             }
-            throw new Error(`Could not connect to the shopping service. Please check your network connection.`);
+            
+            // For other fetch errors (e.g. network error), we create a new error that wraps the original for better debugging.
+            console.error(`[geminiService] Network-level error fetching from backend proxy:`, error);
+            throw new Error(`Could not connect to the shopping service. Please check your network and try again. (Details: ${error.message})`);
         }
         // Catch any other unexpected errors
-        console.error("An unexpected error occurred in searchShoppingDeals:", error);
+        console.error("[geminiService] An unexpected error occurred in searchShoppingDeals:", error);
         throw new Error("Failed to fetch shopping results due to an unexpected error.");
     }
 }
