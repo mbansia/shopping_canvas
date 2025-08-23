@@ -3,6 +3,10 @@
 // serverless functions in an `/api` directory (e.g., Vercel, Netlify).
 // The function's purpose is to hide the SERPAPI_KEY and bypass browser CORS restrictions.
 
+export const config = {
+  runtime: 'edge',
+};
+
 /**
  * Handles incoming requests to the /api/shopping-search endpoint.
  * @param {Request} request The incoming request object from the browser.
@@ -21,8 +25,8 @@ export default async function handler(request: Request): Promise<Response> {
     // It is NOT safe to expose this in the frontend code.
     const SERPAPI_KEY = process.env.SERPAPI_KEY;
 
-    if (!SERPAPI_KEY) {
-        console.error(`[${requestId}] Vercel Diagnostics: process.env.SERPAPI_KEY is NOT FOUND.`);
+    if (!SERPAPI_KEY || SERPAPI_KEY.trim() === '') {
+        console.error(`[${requestId}] Vercel Diagnostics: process.env.SERPAPI_KEY is NOT FOUND or is empty.`);
         // This log helps confirm if the variable is missing or just empty.
         console.log(`[${requestId}] Vercel Diagnostics: typeof process.env.SERPAPI_KEY is '${typeof SERPAPI_KEY}'`);
         return new Response(JSON.stringify({ error: 'Server configuration error: The shopping search service is not configured.' }), {
