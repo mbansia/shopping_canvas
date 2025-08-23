@@ -1,5 +1,3 @@
-
-
 import React from 'react';
 import { useState, useCallback, useRef, useEffect } from 'react';
 import Header from '@/components/Header';
@@ -54,9 +52,7 @@ const App: React.FC = () => {
   const handleSearch = useCallback(async (query: string) => {
     if (!query.trim() || isLoading) return;
 
-    // Generate a unique ID for this request for easier log tracking.
-    const requestId = `req_${Date.now().toString(36)}_${Math.random().toString(36).substr(2, 5)}`;
-    console.log(`[${requestId}] Search initiated for query: "${query}"`);
+    console.log(`Search initiated for query: "${query}"`);
 
     setIsLoading(true);
     abortControllerRef.current = new AbortController();
@@ -73,8 +69,7 @@ const App: React.FC = () => {
       const result = await fetchProductDeals(
         fullQuery, 
         abortControllerRef.current.signal,
-        onStatusUpdate,
-        requestId
+        onStatusUpdate
       );
 
       if (result.followUpQuestion) {
@@ -97,16 +92,16 @@ const App: React.FC = () => {
          setInsightMessage({ texts: ["I couldn't find any deals for that. Try a different search."], type: 'info' });
          setConversationContext('');
       }
-      console.log(`[${requestId}] Search successful.`);
+      console.log(`Search successful.`);
     } catch (error) {
       if (error instanceof Error && error.name === 'AbortError') {
-        console.log(`[${requestId}] Search was cancelled by the user.`);
+        console.log(`Search was cancelled by the user.`);
         setInsightMessage({ texts: ["Search cancelled."], type: 'info' });
         // No need to set conversation context or anything else, just stop.
         return; 
       }
       
-      console.error(`[${requestId}] Search failed. Full error object:`, error);
+      console.error(`Search failed. Full error object:`, error);
       let errorMessage = 'Sorry, something went wrong. Please try again.';
        if (error instanceof Error) {
         // More specific error messages for better UX
