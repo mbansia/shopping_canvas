@@ -63,6 +63,10 @@ export default async function handler(request: Request): Promise<Response> {
 
         const data = await apiResponse.json();
 
+        if (apiResponse.status !== 200) {
+            console.error(`[${requestId}] SerpApi returned a non-200 status. Full error response:`, JSON.stringify(data, null, 2));
+        }
+
         // Pass through the response from SerpApi directly to the client.
         return new Response(JSON.stringify(data), {
             status: apiResponse.status,
