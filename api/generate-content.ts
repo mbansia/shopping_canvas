@@ -37,16 +37,13 @@ export default async function handler(request: Request): Promise<Response> {
     });
   }
   
-  // Use a shortened key for logging to confirm it's present without exposing it.
   const shortApiKey = `${apiKey.substring(0, 4)}...${apiKey.substring(apiKey.length - 4)}`;
   console.log(`[${requestId}] [generate-content] API_KEY found successfully. Key: ${shortApiKey}`);
 
   try {
-    console.log(`[${requestId}] [generate-content] Parsing request body...`);
     const body = await request.json();
     const { model, contents, config } = body;
-    console.log(`[${requestId}] [generate-content] Request body parsed. Model: ${model}`);
-
+    
     if (!model || !contents) {
       console.error(`[${requestId}] [generate-content] Validation Error: Missing model or contents in request body.`);
       return new Response(JSON.stringify({ error: 'Missing required parameters: model and contents.' }), {
@@ -54,45 +51,56 @@ export default async function handler(request: Request): Promise<Response> {
         headers: { 'Content-Type': 'application/json' },
       });
     }
-    
-    console.log(`[${requestId}] [generate-content] Initializing GoogleGenAI on the server...`);
+
+    console.log(`[${requestId}] [generate-content] Initializing GoogleGenAI and preparing stream...`);
     const ai = new GoogleGenAI({ apiKey });
 
-    console.log(`[${requestId}] [generate-content] Making streaming call to Gemini with model: ${model}...`);
-    const streamResult = await ai.models.generateContentStream({
-      model,
-      contents,
-      config,
-    });
-
-    // Create a new ReadableStream to pipe the Gemini response through.
+    // The key change: return a Response with a stream immediately.
+    // The Gemini call is made inside the stream's `start` method, *after* the initial response is sent.
     const readableStream = new ReadableStream({
       async start(controller) {
-        console.log(`[${requestId}] [generate-content] Stream started. Reading from Gemini...`);
-        const encoder = new TextEncoder();
-        for await (const chunk of streamResult) {
-          const text = chunk.text;
-          if (text) {
-             controller.enqueue(encoder.encode(text));
+        try {
+          console.log(`[${requestId}] [generate-content] Stream started. Making streaming call to Gemini with model: ${model}...`);
+          const streamResult = await ai.models.generateContentStream({
+            model,
+            contents,
+            config,
+          });
+
+          console.log(`[${requestId}] [generate-content] Gemini stream established. Reading chunks...`);
+          const encoder = new TextEncoder();
+          for await (const chunk of streamResult) {
+            const text = chunk.text;
+            if (text) {
+               controller.enqueue(encoder.encode(text));
+            }
           }
+          console.log(`[${requestId}] [generate-content] Stream finished successfully.`);
+          controller.close();
+        } catch (error) {
+          console.error(`[${requestId}] [generate-content] An error occurred within the stream:`, error);
+          const errorMessage = error instanceof Error ? error.message : "An unknown error occurred inside the AI stream.";
+          // Signal an error to the stream consumer on the client-side
+          controller.error(new Error(errorMessage));
         }
-        controller.close();
-        console.log(`[${requestId}] [generate-content] Stream finished.`);
       },
       cancel(reason) {
-        console.log(`[${requestId}] [generate-content] Stream cancelled. Reason:`, reason);
+        console.log(`[${requestId}] [generate-content] Stream cancelled by client. Reason:`, reason);
       }
     });
 
-    // Return the stream directly to the client.
+    // Return the stream directly to the client, satisfying the initial response requirement.
     return new Response(readableStream, {
       status: 200,
-      // The final result will be a JSON string, but we send it as plain text chunks.
-      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+      headers: { 
+        'Content-Type': 'text/plain; charset=utf-8',
+        'X-Content-Type-Options': 'nosniff', // Prevent browser from misinterpreting the content
+      },
     });
 
   } catch (error) {
-    console.error(`[${requestId}] [generate-content] An error occurred during execution:`, error);
+    // This outer catch handles errors before the stream starts (e.g., parsing body, initial setup).
+    console.error(`[${requestId}] [generate-content] An error occurred during initial setup:`, error);
     let errorMessage = 'An internal server error occurred while contacting the AI service.';
     if (error instanceof Error) {
         errorMessage = error.message;
@@ -103,3 +111,4 @@ export default async function handler(request: Request): Promise<Response> {
     });
   }
 }
+
