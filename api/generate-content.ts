@@ -2,6 +2,10 @@
 // It centralizes all AI logic on the server, ensuring the API key is never exposed to the browser.
 import { GoogleGenAI } from '@google/genai';
 
+export const config = {
+  runtime: 'edge',
+};
+
 /**
  * Handles incoming POST requests to the /api/generate-content endpoint.
  * @param {Request} request The incoming request object from the browser.
@@ -23,8 +27,8 @@ export default async function handler(request: Request): Promise<Response> {
   console.log(`[${requestId}] [generate-content] Reading API_KEY from environment variables...`);
   const apiKey = process.env.API_KEY;
 
-  if (!apiKey) {
-    console.error(`[${requestId}] [generate-content] FATAL: process.env.API_KEY is NOT FOUND.`);
+  if (!apiKey || apiKey.trim() === '') {
+    console.error(`[${requestId}] [generate-content] FATAL: process.env.API_KEY is NOT FOUND or is empty.`);
     console.log(`[${requestId}] [generate-content] Diagnostics: typeof process.env.API_KEY is '${typeof apiKey}'`);
     // This error message is specifically crafted to be caught by the frontend.
     return new Response(JSON.stringify({ error: 'Server configuration error: API key is not configured.' }), {
