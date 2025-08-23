@@ -11,8 +11,8 @@ export const WelcomeScreen: React.FC = () => {
             </div>
             <h1 className="text-3xl font-bold text-neutral-text">Smart Shopping Assistant</h1>
             <p className="mt-2 max-w-md text-gray-600">
-                Find the best deals across all your favorite stores.
-                Just tell me what you're looking for, and I'll handle the rest.
+                Find the perfect product and deal across your favorite stores.
+                Just tell me what's on your mind, and I'll handle the rest.
             </p>
             <div className="mt-8 flex flex-col sm:flex-row gap-2 text-sm text-gray-500">
                 <div className="bg-white p-3 rounded-lg border border-gray-200">Compare prices instantly</div>
