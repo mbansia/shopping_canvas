@@ -73,7 +73,8 @@ const App: React.FC = () => {
       const result = await fetchProductDeals(
         fullQuery, 
         abortControllerRef.current.signal,
-        onStatusUpdate
+        onStatusUpdate,
+        requestId
       );
 
       if (result.followUpQuestion) {
