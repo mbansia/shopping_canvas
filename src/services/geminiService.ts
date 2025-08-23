@@ -1,21 +1,16 @@
-
-
 import { Product, AssistantResponse } from '@/types';
 
 /**
  * A helper function to call our backend proxy for Gemini AI calls.
  * This centralizes communication with our secure serverless function.
  * @param payload The data to send to the Gemini model.
- * @param requestId A unique ID for tracing this request.
  * @returns The parsed JSON response from the AI.
  */
-async function generateContentProxy(payload: { model: string, contents: string, config: any }, requestId: string): Promise<any> {
-  console.log(`[${requestId}] generateContentProxy: Calling /api/generate-content for model ${payload.model}.`);
+async function generateContentProxy(payload: { model: string, contents: string, config: any }): Promise<any> {
   const response = await fetch('/api/generate-content', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'X-Request-Id': requestId, // Add request ID header
     },
     body: JSON.stringify(payload),
   });
@@ -28,19 +23,17 @@ async function generateContentProxy(payload: { model: string, contents: string, 
         errorMessage = errorData.error;
       }
     } catch (e) {
-      console.error(`[${requestId}] Could not parse JSON error from AI proxy response.`);
+      console.error("Could not parse JSON error from AI proxy response.");
     }
-    console.error(`[${requestId}] AI Proxy Error:`, errorMessage);
+    console.error('AI Proxy Error:', errorMessage);
     throw new Error(errorMessage);
   }
   
   const data = await response.json();
   if (data.error) {
-      console.error(`[${requestId}] AI Proxy received error from backend:`, data.error);
       throw new Error(data.error);
   }
   
-  console.log(`[${requestId}] generateContentProxy: Successfully received and parsed response.`);
   // The proxy returns the 'text' part of the Gemini response, which is a JSON string.
   return JSON.parse(data.text);
 }
@@ -50,7 +43,7 @@ async function generateContentProxy(payload: { model: string, contents: string, 
  * Analyzes the user's query to determine if a search can be performed
  * or if more information is needed.
  */
-async function analyzeQuery(query: string, requestId: string): Promise<{ status: 'ready' | 'more_info_needed', product?: string, locationName?: string, gl?: string, question?: string }> {
+async function analyzeQuery(query: string): Promise<{ status: 'ready' | 'more_info_needed', product?: string, locationName?: string, gl?: string, question?: string }> {
   const model = 'gemini-2.5-flash';
   const prompt = `You are a helpful shopping assistant. Your goal is to get enough information to search Google Shopping.
   Analyze the user's request: "${query}".
@@ -65,7 +58,6 @@ async function analyzeQuery(query: string, requestId: string): Promise<{ status:
   - User says: "Running shoes in London" -> {"status": "ready", "product": "Running shoes", "locationName": "London", "gl": "uk"}
   - User says: "a new laptop" -> {"status": "more_info_needed", "question": "I can help with that! Which city or country are you shopping in?"}`;
 
-  console.log(`[${requestId}] analyzeQuery: Sending query for analysis.`);
   const response = await generateContentProxy({
     model,
     contents: prompt,
@@ -83,24 +75,20 @@ async function analyzeQuery(query: string, requestId: string): Promise<{ status:
         required: ['status'],
       },
     },
-  }, requestId);
+  });
 
-  console.log(`[${requestId}] analyzeQuery: Analysis complete. Status: ${response.status}`);
   return response;
 }
 
 /**
  * Fetches shopping results from our backend proxy.
  */
-async function searchShoppingDeals(product: string, locationName: string, gl: string, requestId: string, signal?: AbortSignal): Promise<any> {
+async function searchShoppingDeals(product: string, locationName: string, gl: string, signal?: AbortSignal): Promise<any> {
     const proxyUrl = `/api/shopping-search?product=${encodeURIComponent(product)}&locationName=${encodeURIComponent(locationName)}&gl=${gl}`;
     
     try {
-        console.log(`[${requestId}] searchShoppingDeals: Fetching via proxy for: "${product}" in "${locationName}" (gl=${gl})`);
-        const response = await fetch(proxyUrl, { 
-            signal,
-            headers: { 'X-Request-Id': requestId } // Add request ID header
-        });
+        console.log(`Fetching via proxy for: "${product}" in "${locationName}" (gl=${gl})`);
+        const response = await fetch(proxyUrl, { signal });
 
         if (!response.ok) {
             if (response.status === 404) {
@@ -117,20 +105,19 @@ async function searchShoppingDeals(product: string, locationName: string, gl: st
                 }
             } catch (e) {
                 // The response was not JSON, use the generic status message.
-                console.error(`[${requestId}] Could not parse JSON error from proxy response.`);
+                console.error("Could not parse JSON error from proxy response.");
             }
-            console.error(`[${requestId}] Proxy Error:`, errorMessage);
+            console.error('Proxy Error:', errorMessage);
             throw new Error(errorMessage);
         }
         
         const data = await response.json();
 
         if (data.error) {
-            console.error(`[${requestId}] SerpApi Error (via proxy):`, data.error);
+            console.error('SerpApi Error (via proxy):', data.error);
             throw new Error(data.error);
         }
-        
-        console.log(`[${requestId}] searchShoppingDeals: Successfully received shopping results.`);
+
         return data.shopping_results || [];
     } catch (error) {
         if (error instanceof Error) {
@@ -140,7 +127,7 @@ async function searchShoppingDeals(product: string, locationName: string, gl: st
             }
             // For other fetch errors (e.g. network error, dev server not running),
             // we re-throw with a more user-friendly message.
-            console.error(`[${requestId}] Error fetching from backend proxy: ${error.message}`);
+            console.error(`Error fetching from backend proxy: ${error.message}`);
             // Check if the message is one we set for 404s
             if (error.message.includes("The shopping search service is not available")) {
                  throw error;
@@ -152,7 +139,7 @@ async function searchShoppingDeals(product: string, locationName: string, gl: st
             throw new Error(`Could not connect to the shopping service. Please check your network connection.`);
         }
         // Catch any other unexpected errors
-        console.error(`[${requestId}] An unexpected error occurred in searchShoppingDeals:`, error);
+        console.error("An unexpected error occurred in searchShoppingDeals:", error);
         throw new Error("Failed to fetch shopping results due to an unexpected error.");
     }
 }
@@ -162,9 +149,8 @@ async function searchShoppingDeals(product: string, locationName: string, gl: st
  * Uses Gemini to structure raw shopping data into the app's Product format
  * and generate helpful insights.
  */
-async function structureShoppingData(shoppingResults: any[], query: string, requestId: string): Promise<{ products: Product[], insights: string[] }> {
+async function structureShoppingData(shoppingResults: any[], query: string): Promise<{ products: Product[], insights: string[] }> {
     if (shoppingResults.length === 0) {
-        console.log(`[${requestId}] structureShoppingData: No shopping results to process.`);
         return { products: [], insights: ["I couldn't find any deals for that search. Maybe try a different product or location?"] };
     }
   
@@ -208,8 +194,7 @@ async function structureShoppingData(shoppingResults: any[], query: string, requ
             cashback: { type: "NUMBER" }, offers: { type: "ARRAY", items: offerSchema },
         },
     };
-  
-  console.log(`[${requestId}] structureShoppingData: Sending ${shoppingResults.length} results for structuring.`);
+
   const response = await generateContentProxy({
     model,
     contents: prompt,
@@ -228,43 +213,35 @@ async function structureShoppingData(shoppingResults: any[], query: string, requ
         required: ['products', 'insights'],
       },
     },
-  }, requestId);
+  });
 
-  console.log(`[${requestId}] structureShoppingData: Successfully structured data.`);
   return response;
 }
 
 export const fetchProductDeals = async (
     query: string, 
     signal: AbortSignal | undefined, 
-    onStatusUpdate: (message: string) => void,
-    requestId: string // New parameter for logging
+    onStatusUpdate: (message: string) => void
 ): Promise<AssistantResponse> => {
   // Step 1: Have conversation with user to form a meaningful search
   onStatusUpdate('Analyzing your request...');
-  console.log(`[${requestId}] fetchProductDeals: Starting analysis for query.`);
-  const analysis = await analyzeQuery(query, requestId);
+  const analysis = await analyzeQuery(query);
 
   if (analysis.status === 'more_info_needed') {
-    console.log(`[${requestId}] fetchProductDeals: Analysis requires more info.`);
     return { followUpQuestion: analysis.question };
   }
 
   if (analysis.status === 'ready' && analysis.product && analysis.locationName && analysis.gl) {
     // Step 2: Search using our secure backend proxy
     onStatusUpdate(`Searching for deals on "${analysis.product}" in ${analysis.locationName}...`);
-    console.log(`[${requestId}] fetchProductDeals: Analysis ready. Starting shopping search.`);
-    const shoppingResults = await searchShoppingDeals(analysis.product, analysis.locationName, analysis.gl, requestId, signal);
+    const shoppingResults = await searchShoppingDeals(analysis.product, analysis.locationName, analysis.gl, signal);
 
     // Step 3: Use Gemini to clean and structure the data
     onStatusUpdate('Found deals! Organizing them for you...');
-    console.log(`[${requestId}] fetchProductDeals: Search complete. Structuring ${shoppingResults.length} results.`);
-    const { products, insights } = await structureShoppingData(shoppingResults, analysis.product, requestId);
-    console.log(`[${requestId}] fetchProductDeals: Structuring complete. Returning results.`);
+    const { products, insights } = await structureShoppingData(shoppingResults, analysis.product);
     return { products, insights };
   }
 
   // Fallback if analysis is inconclusive
-  console.warn(`[${requestId}] fetchProductDeals: Analysis fallback triggered. Status was ${analysis.status}.`);
   return { followUpQuestion: "I'm not sure what to search for. Could you be more specific?" };
 };
