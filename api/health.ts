@@ -1,6 +1,10 @@
 // This file represents a simple health check endpoint.
 // It's used to verify that the Vercel serverless functions are running and accessible.
 
+export const config = {
+  runtime: 'edge',
+};
+
 /**
  * Handles incoming requests to the /api/health endpoint.
  * @param {Request} request The incoming request object.
