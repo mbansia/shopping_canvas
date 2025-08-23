@@ -45,17 +45,23 @@ async function generateContentProxy(payload: { model: string, contents: string, 
  */
 async function analyzeQuery(query: string): Promise<{ status: 'ready' | 'more_info_needed', product?: string, locationName?: string, gl?: string, question?: string }> {
   const model = 'gemini-2.5-flash';
-  const prompt = `You are a helpful shopping assistant. Your goal is to get enough information to search Google Shopping.
+  const prompt = `You are a helpful shopping assistant. Your goal is to get enough information to perform a Google Shopping search via the SerpApi.
   Analyze the user's request: "${query}".
-  To search, you need a product and a country code ('gl' parameter for Google).
-  - If the user provides a product and a location (like a city or country), determine the two-letter ISO country code for that location.
-  - If you have both the product and the country code, respond with a JSON object: {"status": "ready", "product": "...", "locationName": "...", "gl": "..."}. 'locationName' should be the location the user mentioned.
+  To search, you need a product, a valid country code ('gl' parameter), and a canonical location name for SerpApi.
+
+  - From the user's request, extract the product they are looking for.
+  - Identify the location. From this location, determine the two-letter ISO country code for the 'gl' parameter.
+  - You MUST also generate a canonical 'locationName'. This name needs to be a real, searchable location on Google Maps.
+  - If the user provides a country (e.g., "UAE", "UK", "USA"), you MUST convert it to a major city within that country for the 'locationName' (e.g., "Dubai, United Arab Emirates", "London, United Kingdom", "New York, USA").
+  - If the user provides a city, use that city and append the country (e.g., "Paris" becomes "Paris, France").
+  - If you have all three pieces of information, respond with a JSON object: {"status": "ready", "product": "...", "locationName": "...", "gl": "..."}.
   - If the location is missing, respond with: {"status": "more_info_needed", "question": "Sounds good! Which city or country are you shopping in?"}.
   - If the product is missing, ask for it.
   
   Examples:
-  - User says: "iPhone 15 in Dubai" -> {"status": "ready", "product": "iPhone 15", "locationName": "Dubai", "gl": "ae"}
-  - User says: "Running shoes in London" -> {"status": "ready", "product": "Running shoes", "locationName": "London", "gl": "uk"}
+  - User says: "iPhone 15 in Dubai" -> {"status": "ready", "product": "iPhone 15", "locationName": "Dubai, United Arab Emirates", "gl": "ae"}
+  - User says: "Running shoes in London" -> {"status": "ready", "product": "Running shoes", "locationName": "London, United Kingdom", "gl": "uk"}
+  - User says: "PS5 in the UAE" -> {"status": "ready", "product": "PS5", "locationName": "Dubai, United Arab Emirates", "gl": "ae"}
   - User says: "a new laptop" -> {"status": "more_info_needed", "question": "I can help with that! Which city or country are you shopping in?"}`;
 
   const response = await generateContentProxy({
