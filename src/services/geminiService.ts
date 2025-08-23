@@ -18,6 +18,7 @@ async function generateContentProxy(payload: { model: string, contents: string, 
   if (!response.ok) {
     let errorMessage = `AI service request failed with status: ${response.status}.`;
     try {
+      // Errors from our proxy will be in JSON format
       const errorData = await response.json();
       if (errorData.error) {
         errorMessage = errorData.error;
@@ -29,13 +30,30 @@ async function generateContentProxy(payload: { model: string, contents: string, 
     throw new Error(errorMessage);
   }
   
-  const data = await response.json();
-  if (data.error) {
-      throw new Error(data.error);
+  if (!response.body) {
+      throw new Error("The response from the AI service was empty.");
+  }
+
+  // Handle the streaming response from the server
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let fullText = '';
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) {
+      break;
+    }
+    fullText += decoder.decode(value, { stream: true });
   }
   
-  // The proxy returns the 'text' part of the Gemini response, which is a JSON string.
-  return JSON.parse(data.text);
+  // At this point, fullText is the complete JSON string streamed from the server.
+  try {
+    return JSON.parse(fullText);
+  } catch (e) {
+      console.error("Failed to parse the final streamed JSON from AI service:", fullText);
+      throw new Error("Received an invalid response from the AI assistant.");
+  }
 }
 
 
