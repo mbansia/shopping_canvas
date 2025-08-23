@@ -58,19 +58,37 @@ export default async function handler(request: Request): Promise<Response> {
     console.log(`[${requestId}] [generate-content] Initializing GoogleGenAI on the server...`);
     const ai = new GoogleGenAI({ apiKey });
 
-    console.log(`[${requestId}] [generate-content] Making call to Gemini with model: ${model}...`);
-    const geminiResponse = await ai.models.generateContent({
+    console.log(`[${requestId}] [generate-content] Making streaming call to Gemini with model: ${model}...`);
+    const streamResult = await ai.models.generateContentStream({
       model,
       contents,
       config,
     });
-    
-    const responseText = geminiResponse.text;
-    console.log(`[${requestId}] [generate-content] Successfully received response from Gemini.`);
 
-    return new Response(JSON.stringify({ text: responseText }), {
+    // Create a new ReadableStream to pipe the Gemini response through.
+    const readableStream = new ReadableStream({
+      async start(controller) {
+        console.log(`[${requestId}] [generate-content] Stream started. Reading from Gemini...`);
+        const encoder = new TextEncoder();
+        for await (const chunk of streamResult) {
+          const text = chunk.text;
+          if (text) {
+             controller.enqueue(encoder.encode(text));
+          }
+        }
+        controller.close();
+        console.log(`[${requestId}] [generate-content] Stream finished.`);
+      },
+      cancel(reason) {
+        console.log(`[${requestId}] [generate-content] Stream cancelled. Reason:`, reason);
+      }
+    });
+
+    // Return the stream directly to the client.
+    return new Response(readableStream, {
       status: 200,
-      headers: { 'Content-Type': 'application/json' },
+      // The final result will be a JSON string, but we send it as plain text chunks.
+      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
     });
 
   } catch (error) {
